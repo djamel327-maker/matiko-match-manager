@@ -8,7 +8,14 @@ const STORAGE_KEYS = {
   LAST_FINISHED_MATCH: 'matiko_last_finished_match_v1',
   SOUND_ENABLED: 'matiko_sound_enabled_v1',
   INITIALIZED: 'matiko_initialized_v1',
+  SEED_VERSION: 'matiko_seed_version',
 } as const;
+
+const CURRENT_SEED_VERSION = '2_safra_sanafir';
+const LEGACY_DEMO_TEAM_IDS = new Set(['team-nujoom', 'team-suqoor']);
+const LEGACY_DEMO_PLAYER_IDS = new Set(
+  Array.from({ length: 16 }, (_, i) => `p-${i + 1}`)
+);
 
 function safeReadJSON<T>(key: string, fallback: T): T {
   try {
@@ -30,16 +37,42 @@ function safeWriteJSON<T>(key: string, value: T): void {
 
 export function ensureInitialData(): void {
   try {
-    const initialized = localStorage.getItem(STORAGE_KEYS.INITIALIZED);
-    if (!initialized) {
-      if (!localStorage.getItem(STORAGE_KEYS.TEAMS)) {
-        safeWriteJSON(STORAGE_KEYS.TEAMS, SEED_TEAMS);
-      }
-      if (!localStorage.getItem(STORAGE_KEYS.PLAYERS)) {
-        safeWriteJSON(STORAGE_KEYS.PLAYERS, SEED_PLAYERS);
-      }
-      localStorage.setItem(STORAGE_KEYS.INITIALIZED, 'true');
+    const currentVersion = localStorage.getItem(STORAGE_KEYS.SEED_VERSION);
+    if (currentVersion === CURRENT_SEED_VERSION) {
+      return;
     }
+
+    // استبدال البيانات التجريبية القديمة تلقائياً بقائمتي فريق الصفرة وفريق السنافر مع الإبقاء على أي فرق/لاعبين أضافهم المستخدم يدوياً
+    const existingTeams = safeReadJSON<SavedTeam[]>(STORAGE_KEYS.TEAMS, []);
+    const customTeams = existingTeams.filter(
+      (t) =>
+        !LEGACY_DEMO_TEAM_IDS.has(t.id) &&
+        !SEED_TEAMS.some((seed) => seed.id === t.id)
+    );
+    safeWriteJSON(STORAGE_KEYS.TEAMS, [...SEED_TEAMS, ...customTeams]);
+
+    const existingPlayers = safeReadJSON<SavedPlayer[]>(STORAGE_KEYS.PLAYERS, []);
+    const customPlayers = existingPlayers.filter(
+      (p) =>
+        !LEGACY_DEMO_PLAYER_IDS.has(p.id) &&
+        !SEED_PLAYERS.some((seed) => seed.id === p.id)
+    );
+    safeWriteJSON(STORAGE_KEYS.PLAYERS, [...SEED_PLAYERS, ...customPlayers]);
+
+    // إذا كانت هناك مباراة جارية بالفرق التجريبية القديمة ننظفها ليبدأ المستخدم بالفرق الجديدة مباشرة
+    const active = safeReadJSON<ActiveMatch | null>(
+      STORAGE_KEYS.ACTIVE_MATCH,
+      null
+    );
+    if (
+      active &&
+      active.teams?.some((t) => LEGACY_DEMO_TEAM_IDS.has(t.id))
+    ) {
+      localStorage.removeItem(STORAGE_KEYS.ACTIVE_MATCH);
+    }
+
+    localStorage.setItem(STORAGE_KEYS.INITIALIZED, 'true');
+    localStorage.setItem(STORAGE_KEYS.SEED_VERSION, CURRENT_SEED_VERSION);
   } catch {
     // fallback in restricted environments
   }
@@ -100,6 +133,7 @@ function normalizeMatch(match: ActiveMatch | null): ActiveMatch | null {
 }
 
 export function loadActiveMatch(): ActiveMatch | null {
+  ensureInitialData();
   return normalizeMatch(
     safeReadJSON<ActiveMatch | null>(STORAGE_KEYS.ACTIVE_MATCH, null)
   );

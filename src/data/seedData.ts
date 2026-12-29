@@ -2,37 +2,35 @@ import type { SavedPlayer, SavedTeam } from '../types/match';
 
 export const SEED_TEAMS: SavedTeam[] = [
   {
-    id: 'team-nujoom',
-    name: 'نجوم الحي',
-    color: '#EF4444',
+    id: 'team-safra',
+    name: 'فريق الصفرة',
+    color: '#F59E0B',
     createdAt: 1700000000001,
   },
   {
-    id: 'team-suqoor',
-    name: 'صقور الملعب',
+    id: 'team-sanafir',
+    name: 'فريق السنافر',
     color: '#3B82F6',
     createdAt: 1700000000002,
   },
 ];
 
 export const SEED_PLAYERS: SavedPlayer[] = [
-  // نجوم الحي (8 لاعبين)
-  { id: 'p-1', name: 'ياسين بونو', position: 'GK', defaultTeamId: 'team-nujoom' },
-  { id: 'p-2', name: 'أمين بن علي', position: 'DEF', defaultTeamId: 'team-nujoom' },
-  { id: 'p-3', name: 'كريم منصور', position: 'DEF', defaultTeamId: 'team-nujoom' },
-  { id: 'p-4', name: 'رياض محرزي', position: 'MID', defaultTeamId: 'team-nujoom' },
-  { id: 'p-5', name: 'بلال السعيدي', position: 'MID', defaultTeamId: 'team-nujoom' },
-  { id: 'p-6', name: 'سفيان حليمي', position: 'FWD', defaultTeamId: 'team-nujoom' },
-  { id: 'p-7', name: 'عمر الزهراني', position: 'MID', defaultTeamId: 'team-nujoom' },
-  { id: 'p-8', name: 'مهدي شاكر', position: 'FWD', defaultTeamId: 'team-nujoom' },
+  // فريق الصفرة (6 لاعبين)
+  { id: 'safra-1', name: 'حسين بنارة', position: 'GK', defaultTeamId: 'team-safra' },
+  { id: 'safra-2', name: 'حسين دباخ', position: 'DEF', defaultTeamId: 'team-safra' },
+  { id: 'safra-3', name: 'خالد دباخ', position: 'DEF', defaultTeamId: 'team-safra' },
+  { id: 'safra-4', name: 'سفيان دباخ', position: 'MID', defaultTeamId: 'team-safra' },
+  { id: 'safra-5', name: 'قدور بلحول', position: 'MID', defaultTeamId: 'team-safra' },
+  { id: 'safra-6', name: 'عبد المجيد زغيدي', position: 'FWD', defaultTeamId: 'team-safra' },
 
-  // صقور الملعب (8 لاعبين)
-  { id: 'p-9', name: 'رايس مبولحي', position: 'GK', defaultTeamId: 'team-suqoor' },
-  { id: 'p-10', name: 'وليد عيسى', position: 'DEF', defaultTeamId: 'team-suqoor' },
-  { id: 'p-11', name: 'نبيل طاهر', position: 'DEF', defaultTeamId: 'team-suqoor' },
-  { id: 'p-12', name: 'إسماعيل ناصر', position: 'MID', defaultTeamId: 'team-suqoor' },
-  { id: 'p-13', name: 'حسام الدين', position: 'MID', defaultTeamId: 'team-suqoor' },
-  { id: 'p-14', name: 'آدم العلمي', position: 'FWD', defaultTeamId: 'team-suqoor' },
-  { id: 'p-15', name: 'طارق جابر', position: 'DEF', defaultTeamId: 'team-suqoor' },
-  { id: 'p-16', name: 'أنس الخطيب', position: 'FWD', defaultTeamId: 'team-suqoor' },
+  // فريق السنافر (8 لاعبين)
+  { id: 'sanafir-1', name: 'زكريا زعبوب', position: 'GK', defaultTeamId: 'team-sanafir' },
+  { id: 'sanafir-2', name: 'جهاد دباخ', position: 'DEF', defaultTeamId: 'team-sanafir' },
+  { id: 'sanafir-3', name: 'عبد القدوس تيجاني', position: 'DEF', defaultTeamId: 'team-sanafir' },
+  { id: 'sanafir-4', name: 'أيوب مرابط', position: 'MID', defaultTeamId: 'team-sanafir' },
+  { id: 'sanafir-5', name: 'محمد زعبوب', position: 'MID', defaultTeamId: 'team-sanafir' },
+  { id: 'sanafir-6', name: 'عادل العايز', position: 'FWD', defaultTeamId: 'team-sanafir' },
+  { id: 'sanafir-7', name: 'فاروق دباخ', position: 'MID', defaultTeamId: 'team-sanafir' },
+  { id: 'sanafir-8', name: 'عبد الواحد بورابح', position: 'FWD', defaultTeamId: 'team-sanafir' },
 ];
