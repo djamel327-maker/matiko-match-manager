@@ -197,13 +197,20 @@ export function TeamsScreen({
     <div className="mx-auto w-full max-w-lg px-4 pb-28 pt-5">
       {/* الترويسة */}
       <header className="mb-5 flex items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-black tracking-tight text-white">
-            ماتيكو <span className="text-emerald-400">⚽</span>
-          </h1>
-          <p className="mt-0.5 text-xs font-semibold text-slate-400">
-            إدارة الفرق واللاعبين المحفوظين محلياً بدون إنترنت
-          </p>
+        <div className="flex min-w-0 items-center gap-3">
+          <img
+            src="./matiko-logo.png"
+            alt="شعار تطبيق ماتيكو"
+            className="h-12 w-12 shrink-0 rounded-2xl border border-emerald-500/35 object-cover shadow-lg shadow-emerald-500/15"
+          />
+          <div className="min-w-0">
+            <h1 className="text-2xl font-black tracking-tight text-white">
+              ماتيكو
+            </h1>
+            <p className="mt-0.5 truncate text-xs font-semibold text-slate-400">
+              إدارة مباريات الملاعب الجوارية
+            </p>
+          </div>
         </div>
 
         <button
