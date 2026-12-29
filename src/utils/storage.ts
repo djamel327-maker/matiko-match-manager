@@ -93,6 +93,9 @@ function normalizeMatch(match: ActiveMatch | null): ActiveMatch | null {
           };
         })
       : [],
+    pendingSubAlerts: Array.isArray(match.pendingSubAlerts)
+      ? match.pendingSubAlerts
+      : [],
   };
 }
 

@@ -15,70 +15,85 @@ function getAudioContext(): AudioContext | null {
   if (!sharedAudioCtx) {
     sharedAudioCtx = new AudioCtx();
   }
-  if (sharedAudioCtx.state === 'suspended') {
-    void sharedAudioCtx.resume().catch(() => {});
-  }
   return sharedAudioCtx;
 }
 
 /**
- * تفعيل سياق الصوت عند أول تفاعل من المستخدم (ضروري لمتصفحات الموبايل و Android WebView)
+ * تفعيل وفك قفل محرك الصوت على متصفحات الموبايل و Android WebView عند أول تفاعل
+ * تشغيل نبضة صامتة يضمن جاهزية الصوت لإطلاق الصفارة تلقائياً عند 00:00
  */
 export function unlockAudioEngine(): void {
   const ctx = getAudioContext();
   if (!ctx) return;
-  if (ctx.state === 'suspended') {
-    void ctx.resume().catch(() => {});
+
+  try {
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
+    const silentBuffer = ctx.createBuffer(1, 1, 22050);
+    const source = ctx.createBufferSource();
+    source.buffer = silentBuffer;
+    source.connect(ctx.destination);
+    source.start(0);
+  } catch {
+    // تجاهل أي قيود غير مدعومة
   }
 }
 
 /**
- * توليد نفخة صفارة حكم واقعية باستخدام Web Audio API بدون ملفات خارجية (Offline-First)
- * تجمع بين ترددين عاليين (2780Hz + 3120Hz) مع اهتزاز ترددي سريع (34Hz) لمحاكاة كرة الصفارة
+ * توليد نفخة صفارة حكم واقعية وعالية الوضوح باستخدام Web Audio API (بدون ملفات خارجية)
+ * تجمع بين ترددين عاليين (2780Hz + 3140Hz) مع اهتزاز ترددي سريع (36Hz) وضغط صوتي لرفع الوضوح في الملعب
  */
 function scheduleWhistleBlast(
   ctx: AudioContext,
   startTime: number,
   duration: number,
-  peakGain = 0.42
+  peakGain = 0.72
 ): void {
+  const compressor = ctx.createDynamicsCompressor();
+  compressor.threshold.setValueAtTime(-12, startTime);
+  compressor.knee.setValueAtTime(18, startTime);
+  compressor.ratio.setValueAtTime(6, startTime);
+  compressor.attack.setValueAtTime(0.005, startTime);
+  compressor.release.setValueAtTime(0.1, startTime);
+
   const masterGain = ctx.createGain();
   masterGain.gain.setValueAtTime(0.0001, startTime);
-  masterGain.gain.exponentialRampToValueAtTime(peakGain, startTime + 0.025);
-  masterGain.gain.setValueAtTime(peakGain, startTime + Math.max(0.04, duration - 0.05));
+  masterGain.gain.exponentialRampToValueAtTime(peakGain, startTime + 0.02);
+  masterGain.gain.setValueAtTime(
+    peakGain,
+    startTime + Math.max(0.04, duration - 0.045)
+  );
   masterGain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
 
-  // مرشح تمرير نطاقي لمنح الصفارة حدة واضحة تحت أجواء الملعب
   const bandpass = ctx.createBiquadFilter();
   bandpass.type = 'bandpass';
-  bandpass.frequency.setValueAtTime(2950, startTime);
-  bandpass.Q.setValueAtTime(2.8, startTime);
+  bandpass.frequency.setValueAtTime(2960, startTime);
+  bandpass.Q.setValueAtTime(2.6, startTime);
 
-  // المذبذب الأساسي الأول
   const osc1 = ctx.createOscillator();
   osc1.type = 'sine';
-  osc1.frequency.setValueAtTime(2760, startTime);
-  osc1.frequency.linearRampToValueAtTime(2840, startTime + duration);
+  osc1.frequency.setValueAtTime(2780, startTime);
+  osc1.frequency.linearRampToValueAtTime(2860, startTime + duration);
 
-  // المذبذب التوافقي الثاني
   const osc2 = ctx.createOscillator();
   osc2.type = 'triangle';
-  osc2.frequency.setValueAtTime(3110, startTime);
-  osc2.frequency.linearRampToValueAtTime(3190, startTime + duration);
+  osc2.frequency.setValueAtTime(3140, startTime);
+  osc2.frequency.linearRampToValueAtTime(3220, startTime + duration);
 
   const osc2Gain = ctx.createGain();
-  osc2Gain.gain.setValueAtTime(0.35, startTime);
+  osc2Gain.gain.setValueAtTime(0.4, startTime);
 
-  // LFO لمحاكاة اهتزاز الكرة داخل الصفارة (Trill)
+  // LFO لمحاكاة اهتزاز الكرة داخل الصفارة (Pea Trill)
   const lfo = ctx.createOscillator();
   lfo.type = 'sine';
-  lfo.frequency.setValueAtTime(35, startTime);
+  lfo.frequency.setValueAtTime(36, startTime);
 
   const lfoFreqGain = ctx.createGain();
-  lfoFreqGain.gain.setValueAtTime(115, startTime);
+  lfoFreqGain.gain.setValueAtTime(125, startTime);
 
   const lfoAmpGain = ctx.createGain();
-  lfoAmpGain.gain.setValueAtTime(0.14, startTime);
+  lfoAmpGain.gain.setValueAtTime(0.18, startTime);
 
   lfo.connect(lfoFreqGain);
   lfoFreqGain.connect(osc1.frequency);
@@ -91,7 +106,8 @@ function scheduleWhistleBlast(
   osc2.connect(osc2Gain);
   osc2Gain.connect(bandpass);
   bandpass.connect(masterGain);
-  masterGain.connect(ctx.destination);
+  masterGain.connect(compressor);
+  compressor.connect(ctx.destination);
 
   osc1.start(startTime);
   osc2.start(startTime);
@@ -103,11 +119,30 @@ function scheduleWhistleBlast(
   lfo.stop(stopAt);
 }
 
+function playWhistleSequence(
+  ctx: AudioContext,
+  variant: 'team1' | 'team2' | 'fulltime' | 'test'
+): void {
+  const now = ctx.currentTime + 0.02;
+
+  if (variant === 'team1') {
+    scheduleWhistleBlast(ctx, now, 0.4, 0.72);
+    scheduleWhistleBlast(ctx, now + 0.52, 0.65, 0.76);
+  } else if (variant === 'team2') {
+    scheduleWhistleBlast(ctx, now, 0.28, 0.72);
+    scheduleWhistleBlast(ctx, now + 0.38, 0.28, 0.72);
+    scheduleWhistleBlast(ctx, now + 0.76, 0.58, 0.76);
+  } else if (variant === 'fulltime') {
+    scheduleWhistleBlast(ctx, now, 0.36, 0.7);
+    scheduleWhistleBlast(ctx, now + 0.48, 0.36, 0.7);
+    scheduleWhistleBlast(ctx, now + 0.96, 0.9, 0.78);
+  } else {
+    scheduleWhistleBlast(ctx, now, 0.45, 0.7);
+  }
+}
+
 /**
- * تشغيل صوت صفارة التبديل:
- * - الفريق الأول: نفختان واضحتان (قصيرة ثم طويلة)
- * - الفريق الثاني: 3 نفخات متتالية لتمييزها سمعياً في الملعب
- * - نهاية المباراة: نفخة طويلة مزدوجة
+ * تشغيل صوت صفارة التبديل مع ضمان استئناف AudioContext إن كان معلقاً
  */
 export function playRefereeWhistle(
   variant: 'team1' | 'team2' | 'fulltime' | 'test' = 'team1',
@@ -117,21 +152,15 @@ export function playRefereeWhistle(
   const ctx = getAudioContext();
   if (!ctx) return;
 
-  const now = ctx.currentTime + 0.02;
-
-  if (variant === 'team1') {
-    scheduleWhistleBlast(ctx, now, 0.34, 0.45);
-    scheduleWhistleBlast(ctx, now + 0.46, 0.55, 0.48);
-  } else if (variant === 'team2') {
-    scheduleWhistleBlast(ctx, now, 0.24, 0.45);
-    scheduleWhistleBlast(ctx, now + 0.34, 0.24, 0.45);
-    scheduleWhistleBlast(ctx, now + 0.68, 0.48, 0.48);
-  } else if (variant === 'fulltime') {
-    scheduleWhistleBlast(ctx, now, 0.35, 0.44);
-    scheduleWhistleBlast(ctx, now + 0.48, 0.35, 0.44);
-    scheduleWhistleBlast(ctx, now + 0.96, 0.85, 0.5);
+  if (ctx.state === 'suspended') {
+    void ctx
+      .resume()
+      .then(() => {
+        playWhistleSequence(ctx, variant);
+      })
+      .catch(() => {});
   } else {
-    scheduleWhistleBlast(ctx, now, 0.4, 0.42);
+    playWhistleSequence(ctx, variant);
   }
 }
 
@@ -142,7 +171,7 @@ export async function triggerSubstitutionHaptics(): Promise<void> {
   try {
     if (Capacitor.isNativePlatform()) {
       await Haptics.notification({ type: NotificationType.Warning });
-      await Haptics.vibrate({ duration: 450 });
+      await Haptics.vibrate({ duration: 550 });
       return;
     }
   } catch {
@@ -151,7 +180,7 @@ export async function triggerSubstitutionHaptics(): Promise<void> {
 
   try {
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-      navigator.vibrate([260, 110, 380]);
+      navigator.vibrate([300, 120, 420]);
     }
   } catch {
     // ignore unsupported browsers
@@ -196,7 +225,7 @@ export async function sendLocalSubstitutionNotification(
     }
     const body =
       pairs.length === 1
-        ? `خروج: ${pairs[0].outName} 🔴 | دخول: ${pairs[0].inName} 🟢`
+        ? `🔴 يخرج: ${pairs[0].outName} | 🟢 يدخل: ${pairs[0].inName}`
         : pairs
             .map((p) => `🔴 ${p.outName} ⬅️ 🟢 ${p.inName}`)
             .join(' • ');
@@ -207,8 +236,8 @@ export async function sendLocalSubstitutionNotification(
           id: Math.floor(Date.now() % 100000),
           title:
             pairs.length > 1
-              ? `تبديل جماعي (${pairs.length}) — ${teamName} ⚽`
-              : `وقت التبديل — ${teamName} ⚽`,
+              ? `انتهى الوقت! تبديل (${pairs.length}) — ${teamName} ⚽`
+              : `انتهى وقت التبديل — ${teamName} ⚽`,
           body,
           schedule: { at: new Date(Date.now() + 150) },
         },

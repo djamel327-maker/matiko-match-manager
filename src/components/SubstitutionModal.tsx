@@ -1,11 +1,15 @@
 import { useState } from 'react';
 import {
   AlertCircle,
-  ArrowLeft,
+  ArrowDown,
+  ArrowDownLeft,
+  ArrowUpRight,
+  BellRing,
   CheckCircle2,
   Clock,
-  RefreshCw,
+  Dices,
   SlidersHorizontal,
+  Volume2,
   X,
 } from 'lucide-react';
 import {
@@ -28,6 +32,8 @@ interface SubstitutionModalProps {
   excludeGoalkeeper: boolean;
   onConfirm: (pairs: ConfirmedSwapPair[]) => void;
   onSkip: () => void;
+  onReplayWhistle: () => void;
+  onRerollRandom?: () => void;
 }
 
 export function SubstitutionModal({
@@ -36,6 +42,8 @@ export function SubstitutionModal({
   excludeGoalkeeper,
   onConfirm,
   onSkip,
+  onReplayWhistle,
+  onRerollRandom,
 }: SubstitutionModalProps) {
   const [editablePairs, setEditablePairs] = useState<ConfirmedSwapPair[]>(() =>
     proposal
@@ -80,237 +88,326 @@ export function SubstitutionModal({
   };
 
   const count = resolvedPairs.length;
-  const countLabel =
-    count === 1 ? 'تبديل لاعب واحد' : count === 2 ? 'تبديل لاعبين' : `تبديل ${count} لاعبين`;
+  const isFairRandom = proposal.modeUsed === 'fair_rotation';
+  const fallbackNotices = resolvedPairs
+    .map((p) => p.fallbackNotice)
+    .filter((n): n is string => Boolean(n));
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/85 p-3 backdrop-blur-md sm:items-center"
+      id="fullscreen-substitution-alert"
+      className="fixed inset-0 z-50 flex flex-col bg-[#070C12] text-white"
       role="dialog"
       aria-modal="true"
       aria-labelledby="sub-modal-team"
     >
-      <div className="stadium-card-elevated animate-modal-in max-h-[94dvh] w-full max-w-md overflow-y-auto rounded-3xl p-5">
-        {/* ترويسة الفريق */}
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+      {/* شريط التنبيه العلوي الكامل مع صافرة */}
+      <div className="border-b border-amber-500/35 bg-gradient-to-b from-amber-500/22 via-amber-500/10 to-transparent px-4 pb-3 pt-[max(1rem,env(safe-area-inset-top))]">
+        <div className="mx-auto flex w-full max-w-lg items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/50 bg-amber-500/20 px-3 py-1 text-xs font-black text-amber-300">
+            <BellRing size={14} className="animate-bounce" />
+            <span>
+              انتهى الوقت! — {proposal.teamIndex === 0 ? 'الفريق الأول' : 'الفريق الثاني'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              id="btn-replay-whistle"
+              type="button"
+              onClick={onReplayWhistle}
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-500/20 px-3 text-xs font-black text-amber-200 transition hover:bg-amber-500/30 active:scale-95"
+            >
+              <Volume2 size={16} />
+              إعادة الصفارة
+            </button>
+
+            <button
+              type="button"
+              onClick={onSkip}
+              aria-label="إغلاق وتخطي التبديل"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-700 bg-slate-900 text-slate-300 hover:text-white"
+            >
+              <X size={20} />
+            </button>
+          </div>
+        </div>
+
+        {/* اسم الفريق ونظام الاختيار التلقائي */}
+        <div className="mx-auto mt-3 flex w-full max-w-lg items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <TeamBadge color={proposal.teamColor} size="lg" />
-            <div>
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-300">
-                <RefreshCw size={12} />
-                {countLabel} — {proposal.teamIndex === 0 ? 'الفريق الأول' : 'الفريق الثاني'}
-              </span>
-              <h2 id="sub-modal-team" className="mt-1 text-2xl font-black text-white">
+            <div className="min-w-0">
+              <h2
+                id="sub-modal-team"
+                className="truncate text-3xl font-black tracking-tight text-white"
+              >
                 {proposal.teamName}
               </h2>
+              <p className="mt-0.5 text-xs font-bold text-slate-300">
+                {isFairRandom
+                  ? '🎲 تم تحديد الخارجين تلقائياً بنظام التدوير العشوائي العادل'
+                  : proposal.reasonLabel}
+              </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onSkip}
-            aria-label="إغلاق وتخطي التبديل"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-800 text-slate-400 hover:text-white"
-          >
-            <X size={20} />
-          </button>
         </div>
+      </div>
 
-        {/* سبب الاختيار */}
-        <p className="mb-3 rounded-xl bg-slate-900/75 px-3 py-2 text-xs font-semibold text-slate-300">
-          {proposal.reasonLabel}
-        </p>
-
-        {/* تنبيه عام إن تم تقييد العدد حسب المتاح */}
-        {proposal.summaryNotice && (
-          <div
-            role="alert"
-            className="mb-3 flex items-start gap-2 rounded-2xl border border-amber-500/40 bg-amber-500/15 p-3 text-xs font-bold leading-relaxed text-amber-200"
-          >
-            <AlertCircle size={17} className="mt-0.5 shrink-0 text-amber-400" />
-            <span>{proposal.summaryNotice}</span>
-          </div>
-        )}
-
-        {/* قائمة أزواج التبديل: الخارج (أحمر) ⬅️ الداخل (أخضر) */}
-        <div className="space-y-3" data-testid="substitution-pairs-list">
-          {resolvedPairs.map((pair, idx) => (
+      {/* محتوى الرسالة الكاملة: الخارجون بالأحمر + الداخلون بالأخضر */}
+      <div className="flex-1 overflow-y-auto px-4 py-4">
+        <div className="mx-auto w-full max-w-lg space-y-3" data-testid="substitution-pairs-list">
+          {/* تنبيه عام إن وُجد */}
+          {proposal.summaryNotice && (
             <div
-              key={`${pair.outPlayer.id}-${pair.inPlayer.id}-${idx}`}
-              className="rounded-2xl border border-slate-700/80 bg-slate-950/60 p-2.5"
+              role="alert"
+              className="flex items-start gap-2 rounded-2xl border border-amber-500/40 bg-amber-500/15 p-3 text-xs font-bold leading-relaxed text-amber-200"
             >
-              {count > 1 && (
-                <div className="mb-2 flex items-center justify-between px-1">
-                  <span className="text-[11px] font-black text-slate-400">
-                    التبديل #{idx + 1}
-                  </span>
-                </div>
-              )}
-
-              <div className="grid grid-cols-[1fr_auto_1fr] items-stretch gap-2">
-                {/* اللاعب الخارج (بالأحمر) */}
-                <div className="flex flex-col justify-between rounded-xl border-2 border-red-500/65 bg-gradient-to-b from-red-950/80 to-red-900/35 p-3">
-                  <div>
-                    <div className="mb-1.5 flex items-center justify-between gap-1">
-                      <span className="text-[11px] font-black text-red-400">
-                        خارج
-                      </span>
-                      <PositionBadge position={pair.outPlayer.position} compact />
-                    </div>
-                    <div className="break-words text-lg font-black leading-snug text-white">
-                      {pair.outPlayer.name}
-                    </div>
-                  </div>
-                  <div className="mt-2 flex items-center gap-1 text-[11px] font-bold text-red-200/90 tabular-nums">
-                    <Clock size={12} />
-                    <span>لعب {formatClock(pair.outPlayer.totalPlaySeconds)}</span>
-                  </div>
-                </div>
-
-                {/* سهم التبديل (في RTL يشير من الخارج يميناً إلى الداخل يساراً) */}
-                <div className="flex items-center justify-center">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-700 bg-slate-900 text-emerald-400 shadow">
-                    <ArrowLeft size={18} strokeWidth={2.8} />
-                  </div>
-                </div>
-
-                {/* اللاعب الداخل (بالأخضر) */}
-                <div className="flex flex-col justify-between rounded-xl border-2 border-emerald-500/70 bg-gradient-to-b from-emerald-950/85 to-emerald-900/35 p-3">
-                  <div>
-                    <div className="mb-1.5 flex items-center justify-between gap-1">
-                      <span className="text-[11px] font-black text-emerald-400">
-                        داخل
-                      </span>
-                      <PositionBadge position={pair.inPlayer.position} compact />
-                    </div>
-                    <div className="break-words text-lg font-black leading-snug text-white">
-                      {pair.inPlayer.name}
-                    </div>
-                  </div>
-                  <div className="mt-2 flex items-center gap-1 text-[11px] font-bold text-emerald-200/90 tabular-nums">
-                    <Clock size={12} />
-                    <span>لعب {formatClock(pair.inPlayer.totalPlaySeconds)}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* تنبيه أقرب منصب لهذا الزوج إن وُجد */}
-              {pair.fallbackNotice && (
-                <div
-                  role="alert"
-                  className="mt-2 flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-500/12 px-2.5 py-2 text-[11px] font-bold leading-relaxed text-amber-200"
-                >
-                  <AlertCircle size={14} className="mt-0.5 shrink-0 text-amber-400" />
-                  <span>{pair.fallbackNotice}</span>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-
-        {/* خيار تعديل يدوي للأزواج عند الحاجة */}
-        <div className="mt-3">
-          <button
-            type="button"
-            onClick={() => setManualOpen((prev) => !prev)}
-            className="flex w-full items-center justify-center gap-1.5 py-2 text-xs font-bold text-slate-400 hover:text-slate-200"
-          >
-            <SlidersHorizontal size={14} />
-            {manualOpen ? 'إخفاء التعديل اليدوي' : 'تعديل اللاعبين يدوياً (اختياري)'}
-          </button>
-
-          {manualOpen && (
-            <div className="mt-2 space-y-3 rounded-2xl border border-slate-700/80 bg-slate-900/85 p-3">
-              {editablePairs.map((pair, idx) => {
-                const usedOtherOut = new Set(
-                  editablePairs
-                    .filter((_, i) => i !== idx)
-                    .map((p) => p.outPlayerId)
-                );
-                const usedOtherIn = new Set(
-                  editablePairs
-                    .filter((_, i) => i !== idx)
-                    .map((p) => p.inPlayerId)
-                );
-
-                return (
-                  <div
-                    key={idx}
-                    className="space-y-2 border-b border-slate-800 pb-2.5 last:border-b-0 last:pb-0"
-                  >
-                    {count > 1 && (
-                      <div className="text-[11px] font-extrabold text-slate-400">
-                        الزوج #{idx + 1}
-                      </div>
-                    )}
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="mb-1 block text-[11px] font-bold text-red-300">
-                          الخارج:
-                        </label>
-                        <select
-                          value={pair.outPlayerId}
-                          onChange={(e) =>
-                            handleChangePairPlayer(
-                              idx,
-                              'outPlayerId',
-                              e.target.value
-                            )
-                          }
-                          className="w-full rounded-xl border border-slate-700 bg-slate-800 px-2.5 py-2 text-xs font-bold text-white"
-                        >
-                          {onPitchPlayers.map((p) => (
-                            <option
-                              key={p.id}
-                              value={p.id}
-                              disabled={usedOtherOut.has(p.id)}
-                            >
-                              {p.name} ({POSITION_LABELS[p.position]} -{' '}
-                              {formatClock(p.totalPlaySeconds)})
-                              {excludeGoalkeeper && p.position === 'GK'
-                                ? ' [حارس]'
-                                : ''}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="mb-1 block text-[11px] font-bold text-emerald-300">
-                          الداخل:
-                        </label>
-                        <select
-                          value={pair.inPlayerId}
-                          onChange={(e) =>
-                            handleChangePairPlayer(
-                              idx,
-                              'inPlayerId',
-                              e.target.value
-                            )
-                          }
-                          className="w-full rounded-xl border border-slate-700 bg-slate-800 px-2.5 py-2 text-xs font-bold text-white"
-                        >
-                          {benchPlayers.map((p) => (
-                            <option
-                              key={p.id}
-                              value={p.id}
-                              disabled={usedOtherIn.has(p.id)}
-                            >
-                              {p.name} ({POSITION_LABELS[p.position]} -{' '}
-                              {formatClock(p.totalPlaySeconds)})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
+              <AlertCircle size={17} className="mt-0.5 shrink-0 text-amber-400" />
+              <span>{proposal.summaryNotice}</span>
             </div>
           )}
-        </div>
 
-        {/* أزرار القرار الكبيرة والواضحة */}
-        <div className="mt-5 flex flex-col gap-3">
+          {/* القسم الأحمر الكبير: الأسماء الخارجة من الملعب */}
+          <section
+            aria-label="اللاعبون الخارجون"
+            data-testid="outgoing-players-section"
+            className="rounded-3xl border-2 border-red-500/80 bg-gradient-to-b from-red-950/90 via-red-950/60 to-red-900/35 p-4 shadow-xl shadow-red-950/40"
+          >
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2 text-base font-black text-red-400">
+                <ArrowUpRight size={22} strokeWidth={3} />
+                يخرج من الملعب ({count})
+              </span>
+              {isFairRandom && onRerollRandom && (
+                <button
+                  id="btn-reroll-random"
+                  type="button"
+                  onClick={onRerollRandom}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-red-400/40 bg-red-500/20 px-3 py-1.5 text-xs font-extrabold text-red-100 transition hover:bg-red-500/30 active:scale-95"
+                >
+                  <Dices size={14} />
+                  قرعة عشوائية أخرى
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-2.5">
+              {resolvedPairs.map((pair, idx) => (
+                <div
+                  key={`out-${pair.outPlayer.id}-${idx}`}
+                  data-testid="outgoing-player-row"
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-red-500/45 bg-red-950/75 px-4 py-3"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-red-500 text-xs font-black text-white">
+                        {idx + 1}
+                      </span>
+                      <span className="truncate text-2xl font-black tracking-tight text-white">
+                        {pair.outPlayer.name}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex items-center gap-2 pr-9">
+                      <PositionBadge position={pair.outPlayer.position} compact />
+                      <span className="inline-flex items-center gap-1 text-xs font-bold text-red-200 tabular-nums">
+                        <Clock size={12} />
+                        لعب {formatClock(pair.outPlayer.totalPlaySeconds)}
+                      </span>
+                    </div>
+                  </div>
+                  <span className="shrink-0 rounded-xl bg-red-500/25 px-2.5 py-1 text-xs font-black text-red-300">
+                    خارج
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* فاصل السهم الوسطي */}
+          <div className="flex items-center justify-center gap-2 py-0.5">
+            <div className="h-px flex-1 bg-slate-800" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-900 px-3.5 py-1 text-xs font-black text-emerald-400">
+              <ArrowDown size={15} strokeWidth={3} />
+              يدخل مكانهم
+              <ArrowDown size={15} strokeWidth={3} />
+            </span>
+            <div className="h-px flex-1 bg-slate-800" />
+          </div>
+
+          {/* القسم الأخضر الكبير: الأسماء الداخلة إلى الملعب */}
+          <section
+            aria-label="اللاعبون الداخلون"
+            data-testid="incoming-players-section"
+            className="rounded-3xl border-2 border-emerald-500/85 bg-gradient-to-b from-emerald-950/90 via-emerald-950/60 to-emerald-900/35 p-4 shadow-xl shadow-emerald-950/40"
+          >
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2 text-base font-black text-emerald-400">
+                <ArrowDownLeft size={22} strokeWidth={3} />
+                يدخل إلى الملعب ({count})
+              </span>
+              <span className="text-xs font-bold text-emerald-200/80">
+                من دكة الاحتياط
+              </span>
+            </div>
+
+            <div className="space-y-2.5">
+              {resolvedPairs.map((pair, idx) => (
+                <div
+                  key={`in-${pair.inPlayer.id}-${idx}`}
+                  data-testid="incoming-player-row"
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-500/45 bg-emerald-950/75 px-4 py-3"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500 text-xs font-black text-slate-950">
+                        {idx + 1}
+                      </span>
+                      <span className="truncate text-2xl font-black tracking-tight text-white">
+                        {pair.inPlayer.name}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 pr-9">
+                      <PositionBadge position={pair.inPlayer.position} compact />
+                      <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-200 tabular-nums">
+                        <Clock size={12} />
+                        لعب {formatClock(pair.inPlayer.totalPlaySeconds)}
+                      </span>
+                      <span className="text-[11px] font-bold text-emerald-300/85">
+                        • مكان: {pair.outPlayer.name}
+                      </span>
+                    </div>
+                  </div>
+                  <span className="shrink-0 rounded-xl bg-emerald-500/25 px-2.5 py-1 text-xs font-black text-emerald-300">
+                    داخل
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* تنبيهات أقرب منصب إن وُجدت */}
+          {fallbackNotices.length > 0 && (
+            <div
+              role="alert"
+              className="space-y-1.5 rounded-2xl border border-amber-500/40 bg-amber-500/12 p-3 text-xs font-bold leading-relaxed text-amber-200"
+            >
+              {fallbackNotices.map((notice, idx) => (
+                <div key={idx} className="flex items-start gap-2">
+                  <AlertCircle size={15} className="mt-0.5 shrink-0 text-amber-400" />
+                  <span>{notice}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* خيار تعديل يدوي عند الحاجة */}
+          <div>
+            <button
+              type="button"
+              onClick={() => setManualOpen((prev) => !prev)}
+              className="flex w-full items-center justify-center gap-1.5 py-2 text-xs font-bold text-slate-400 hover:text-slate-200"
+            >
+              <SlidersHorizontal size={14} />
+              {manualOpen ? 'إخفاء التعديل اليدوي' : 'تعديل اللاعبين يدوياً (اختياري)'}
+            </button>
+
+            {manualOpen && (
+              <div className="mt-2 space-y-3 rounded-2xl border border-slate-700/80 bg-slate-900/90 p-3">
+                {editablePairs.map((pair, idx) => {
+                  const usedOtherOut = new Set(
+                    editablePairs
+                      .filter((_, i) => i !== idx)
+                      .map((p) => p.outPlayerId)
+                  );
+                  const usedOtherIn = new Set(
+                    editablePairs
+                      .filter((_, i) => i !== idx)
+                      .map((p) => p.inPlayerId)
+                  );
+
+                  return (
+                    <div
+                      key={idx}
+                      className="space-y-2 border-b border-slate-800 pb-2.5 last:border-b-0 last:pb-0"
+                    >
+                      {count > 1 && (
+                        <div className="text-[11px] font-extrabold text-slate-400">
+                          الزوج #{idx + 1}
+                        </div>
+                      )}
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="mb-1 block text-[11px] font-bold text-red-300">
+                            الخارج (أحمر):
+                          </label>
+                          <select
+                            value={pair.outPlayerId}
+                            onChange={(e) =>
+                              handleChangePairPlayer(
+                                idx,
+                                'outPlayerId',
+                                e.target.value
+                              )
+                            }
+                            className="w-full rounded-xl border border-slate-700 bg-slate-800 px-2.5 py-2 text-xs font-bold text-white"
+                          >
+                            {onPitchPlayers.map((p) => (
+                              <option
+                                key={p.id}
+                                value={p.id}
+                                disabled={usedOtherOut.has(p.id)}
+                              >
+                                {p.name} ({POSITION_LABELS[p.position]} -{' '}
+                                {formatClock(p.totalPlaySeconds)})
+                                {excludeGoalkeeper && p.position === 'GK'
+                                  ? ' [حارس]'
+                                  : ''}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block text-[11px] font-bold text-emerald-300">
+                            الداخل (أخضر):
+                          </label>
+                          <select
+                            value={pair.inPlayerId}
+                            onChange={(e) =>
+                              handleChangePairPlayer(
+                                idx,
+                                'inPlayerId',
+                                e.target.value
+                              )
+                            }
+                            className="w-full rounded-xl border border-slate-700 bg-slate-800 px-2.5 py-2 text-xs font-bold text-white"
+                          >
+                            {benchPlayers.map((p) => (
+                              <option
+                                key={p.id}
+                                value={p.id}
+                                disabled={usedOtherIn.has(p.id)}
+                              >
+                                {p.name} ({POSITION_LABELS[p.position]} -{' '}
+                                {formatClock(p.totalPlaySeconds)})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* أزرار التأكيد والتخطي المثبتة في الأسفل */}
+      <div className="border-t border-slate-800 bg-[#0A1017]/95 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+        <div className="mx-auto flex w-full max-w-lg flex-col gap-2.5">
           <button
             id="btn-confirm-substitution"
             type="button"
@@ -322,17 +419,17 @@ export function SubstitutionModal({
                 }))
               )
             }
-            className="flex min-h-[62px] w-full items-center justify-center gap-2.5 rounded-2xl bg-emerald-500 px-5 text-xl font-black text-slate-950 shadow-lg shadow-emerald-500/25 transition hover:bg-emerald-400 active:scale-[0.98]"
+            className="flex min-h-[64px] w-full items-center justify-center gap-2.5 rounded-2xl bg-emerald-500 px-5 text-xl font-black text-slate-950 shadow-lg shadow-emerald-500/25 transition hover:bg-emerald-400 active:scale-[0.98]"
           >
-            <CheckCircle2 size={24} strokeWidth={2.7} />
-            {count > 1 ? `تأكيد التبديل (${count} لاعبين)` : 'تأكيد التبديل'}
+            <CheckCircle2 size={25} strokeWidth={2.8} />
+            {count > 1 ? `تأكيد التبديل الآن (${count} لاعبين)` : 'تأكيد التبديل الآن'}
           </button>
 
           <button
             id="btn-skip-substitution"
             type="button"
             onClick={onSkip}
-            className="min-h-[52px] w-full rounded-2xl border border-slate-700 bg-slate-800/90 px-4 text-base font-extrabold text-slate-200 transition hover:bg-slate-700 active:scale-[0.98]"
+            className="min-h-[50px] w-full rounded-2xl border border-slate-700 bg-slate-800/90 px-4 text-base font-extrabold text-slate-200 transition hover:bg-slate-700 active:scale-[0.98]"
           >
             تخطي / تأجيل
           </button>

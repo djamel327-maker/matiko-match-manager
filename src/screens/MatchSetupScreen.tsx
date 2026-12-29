@@ -402,6 +402,7 @@ export function MatchSetupScreen({
       cycle: 1,
       elapsedMatchSeconds: 0,
       substitutionLog: [],
+      pendingSubAlerts: [],
     };
 
     onStartMatch(newMatch);

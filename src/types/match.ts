@@ -86,6 +86,12 @@ export interface SubstitutionLogEntry {
   skipped: boolean;
 }
 
+export interface PendingSubAlert {
+  token: string;
+  teamIndex: 0 | 1;
+  cycle: number;
+}
+
 export interface ActiveMatch {
   id: string;
   startedAt: number;
@@ -100,6 +106,8 @@ export interface ActiveMatch {
   cycle: number;
   elapsedMatchSeconds: number;
   substitutionLog: SubstitutionLogEntry[];
+  /** طابور تنبيهات التبديل التلقائية لضمان إطلاقها فور وصول العداد إلى 00:00 */
+  pendingSubAlerts?: PendingSubAlert[];
 }
 
 export const POSITION_LABELS: Record<PlayerPosition, string> = {

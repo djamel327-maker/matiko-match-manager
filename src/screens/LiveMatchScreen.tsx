@@ -76,6 +76,7 @@ export function LiveMatchScreen({
 
   const soundRef = useRef(soundEnabled);
   const activeProposalRef = useRef(activeProposal);
+  const processedAlertTokensRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     soundRef.current = soundEnabled;
@@ -105,15 +106,37 @@ export function LiveMatchScreen({
     };
   }, []);
 
-  // إطلاق تنبيه التبديل لفريق معين (صفارة + اهتزاز + نافذة التبديل الفردي أو الجماعي)
+  // إبقاء شاشة الهاتف مضاءة أثناء تشغيل المؤقت لمنع توقف المؤقت في الملعب
+  useEffect(() => {
+    if (!match.isRunning) return;
+    let wakeLock: { release: () => Promise<void> } | null = null;
+    const navWithWakeLock = navigator as Navigator & {
+      wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+    };
+    if (navWithWakeLock.wakeLock) {
+      void navWithWakeLock.wakeLock
+        .request('screen')
+        .then((sentinel) => {
+          wakeLock = sentinel;
+        })
+        .catch(() => {});
+    }
+    return () => {
+      if (wakeLock) {
+        void wakeLock.release().catch(() => {});
+      }
+    };
+  }, [match.isRunning]);
+
+  // إطلاق رسالة التبديل الكاملة مع الصافرة والاهتزاز فور انتهاء الوقت
   const triggerTeamSubstitutionAlert = useCallback(
-    (teamIndex: 0 | 1, snapshot: ActiveMatch) => {
+    (teamIndex: 0 | 1, snapshot: ActiveMatch, alertCycle: number) => {
       const team = snapshot.teams[teamIndex];
       const { proposal, emptyReason } = generateSubstitutionProposal(
         team,
         teamIndex,
         snapshot.settings,
-        snapshot.cycle
+        alertCycle
       );
 
       playRefereeWhistle(teamIndex === 0 ? 'team1' : 'team2', soundRef.current);
@@ -143,7 +166,31 @@ export function LiveMatchScreen({
     [showToast]
   );
 
-  // محرك المؤقت الدقيق: يزيد وقت اللعب الفعلي للاعبين داخل الملعب فقط ويتوقف في الاحتياط أو الإيقاف المؤقت
+  // استهلاك طابور التنبيهات المولّدة عند 00:00 بشكل مضمون 100% في React 19
+  useEffect(() => {
+    const pending = match.pendingSubAlerts;
+    if (!pending || pending.length === 0) return;
+
+    const toProcess = pending.filter(
+      (item) => !processedAlertTokensRef.current.has(item.token)
+    );
+    if (toProcess.length === 0) return;
+
+    toProcess.forEach((item) => {
+      processedAlertTokensRef.current.add(item.token);
+      triggerTeamSubstitutionAlert(item.teamIndex, match, item.cycle);
+    });
+
+    const consumedTokens = new Set(toProcess.map((item) => item.token));
+    onUpdateMatch((prev) => ({
+      ...prev,
+      pendingSubAlerts: (prev.pendingSubAlerts ?? []).filter(
+        (item) => !consumedTokens.has(item.token)
+      ),
+    }));
+  }, [match, onUpdateMatch, triggerTeamSubstitutionAlert]);
+
+  // محرك المؤقت الدقيق: يزيد وقت اللعب الفعلي للاعبين داخل الملعب فقط ويطلق تنبيه الفريق الأول عند 00:00 ثم الثاني بعد 60 ثانية
   useEffect(() => {
     if (!match.isRunning) return;
 
@@ -154,8 +201,6 @@ export function LiveMatchScreen({
       const deltaSeconds = Math.floor((now - lastTimestamp) / 1000);
       if (deltaSeconds < 1) return;
       lastTimestamp += deltaSeconds * 1000;
-
-      const alertsToFire: Array<{ teamIndex: 0 | 1; snapshot: ActiveMatch }> = [];
 
       onUpdateMatch((prev) => {
         if (!prev.isRunning) return prev;
@@ -172,6 +217,7 @@ export function LiveMatchScreen({
               players: prev.teams[1].players.map((p) => ({ ...p })),
             },
           ],
+          pendingSubAlerts: [...(prev.pendingSubAlerts ?? [])],
         };
 
         const fullInterval = current.settings.intervalMinutes * 60;
@@ -197,20 +243,14 @@ export function LiveMatchScreen({
             current.mainSecondsLeft -= 1;
 
             if (current.mainSecondsLeft <= 0) {
-              const snapshotForTeam1: ActiveMatch = {
-                ...current,
-                teams: [
-                  {
-                    ...current.teams[0],
-                    players: current.teams[0].players.map((p) => ({ ...p })),
-                  },
-                  {
-                    ...current.teams[1],
-                    players: current.teams[1].players.map((p) => ({ ...p })),
-                  },
-                ],
-              };
-              alertsToFire.push({ teamIndex: 0, snapshot: snapshotForTeam1 });
+              const token = `c${current.cycle}-t0-${current.elapsedMatchSeconds}`;
+              if (!current.pendingSubAlerts?.some((a) => a.token === token)) {
+                current.pendingSubAlerts?.push({
+                  token,
+                  teamIndex: 0,
+                  cycle: current.cycle,
+                });
+              }
 
               // فاصل التأخير الذكي: 60 ثانية بالضبط قبل تنبيه الفريق الثاني
               current.timerPhase = 'TEAM2_DELAY';
@@ -221,20 +261,14 @@ export function LiveMatchScreen({
             current.team2DelayLeft -= 1;
 
             if (current.team2DelayLeft <= 0) {
-              const snapshotForTeam2: ActiveMatch = {
-                ...current,
-                teams: [
-                  {
-                    ...current.teams[0],
-                    players: current.teams[0].players.map((p) => ({ ...p })),
-                  },
-                  {
-                    ...current.teams[1],
-                    players: current.teams[1].players.map((p) => ({ ...p })),
-                  },
-                ],
-              };
-              alertsToFire.push({ teamIndex: 1, snapshot: snapshotForTeam2 });
+              const token = `c${current.cycle}-t1-${current.elapsedMatchSeconds}`;
+              if (!current.pendingSubAlerts?.some((a) => a.token === token)) {
+                current.pendingSubAlerts?.push({
+                  token,
+                  teamIndex: 1,
+                  cycle: current.cycle,
+                });
+              }
 
               // العودة تلقائياً للدورة التالية
               current.timerPhase = 'MAIN_COUNTDOWN';
@@ -247,18 +281,10 @@ export function LiveMatchScreen({
 
         return current;
       });
-
-      if (alertsToFire.length > 0) {
-        window.setTimeout(() => {
-          alertsToFire.forEach((evt) => {
-            triggerTeamSubstitutionAlert(evt.teamIndex, evt.snapshot);
-          });
-        }, 0);
-      }
     }, 250);
 
     return () => window.clearInterval(intervalId);
-  }, [match.isRunning, onUpdateMatch, triggerTeamSubstitutionAlert]);
+  }, [match.isRunning, onUpdateMatch]);
 
   const handleToggleRunning = () => {
     unlockAudioEngine();
@@ -279,6 +305,7 @@ export function LiveMatchScreen({
       timerPhase: 'MAIN_COUNTDOWN',
       mainSecondsLeft: prev.settings.intervalMinutes * 60,
       team2DelayLeft: 0,
+      pendingSubAlerts: [],
     }));
     showToast('تمت إعادة ضبط مؤقت التبديل.');
   };
@@ -870,7 +897,7 @@ export function LiveMatchScreen({
         })}
       </div>
 
-      {/* نافذة التبديل (فردي أو جماعي بأزواج) */}
+      {/* رسالة التبديل الكاملة مع الصافرة (الخارجون بالأحمر والداخلون بالأخضر) */}
       <SubstitutionModal
         key={
           activeProposal
@@ -884,6 +911,31 @@ export function LiveMatchScreen({
         excludeGoalkeeper={match.settings.excludeGoalkeeper}
         onConfirm={handleConfirmSubstitution}
         onSkip={handleSkipSubstitution}
+        onReplayWhistle={() => {
+          unlockAudioEngine();
+          playRefereeWhistle(
+            activeProposal?.teamIndex === 1 ? 'team2' : 'team1',
+            true
+          );
+          void triggerSubstitutionHaptics();
+        }}
+        onRerollRandom={
+          match.settings.mode === 'fair_rotation' && activeProposal
+            ? () => {
+                void triggerLightTapHaptic();
+                const teamIdx = activeProposal.teamIndex;
+                const { proposal } = generateSubstitutionProposal(
+                  match.teams[teamIdx],
+                  teamIdx,
+                  match.settings,
+                  match.cycle
+                );
+                if (proposal) {
+                  setActiveProposal(proposal);
+                }
+              }
+            : undefined
+        }
       />
 
       {/* تأكيد إعادة ضبط المؤقت */}
