@@ -78,9 +78,12 @@ public class MatchTimerService extends Service {
                     if (!MainActivity.isAppInForeground) {
                         triggerBackgroundAlert(1, team2Name, team2Summary);
                     }
-                    // العودة تلقائياً للدورة التالية
+                    // العودة تلقائياً للدورة التالية مع خصم الدقيقة التي انقضت بالفعل أثناء انتظار الفريق الثاني
                     phase = "MAIN_COUNTDOWN";
-                    nextFireAtMs = now + Math.max(60_000L, intervalMs);
+                    long nextMainMs = intervalMs > TEAM2_DELAY_MS
+                        ? (intervalMs - TEAM2_DELAY_MS)
+                        : Math.max(60_000L, intervalMs);
+                    nextFireAtMs = now + nextMainMs;
                     updateOngoingNotification();
                 }
             }

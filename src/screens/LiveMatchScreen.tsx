@@ -253,6 +253,10 @@ export function LiveMatchScreen({
         };
 
         const fullInterval = current.settings.intervalMinutes * 60;
+        const nextCycleMainSeconds =
+          fullInterval > TEAM2_STAGGER_SECONDS
+            ? fullInterval - TEAM2_STAGGER_SECONDS
+            : fullInterval;
 
         for (let step = 0; step < deltaSeconds; step += 1) {
           current.elapsedMatchSeconds += 1;
@@ -305,9 +309,9 @@ export function LiveMatchScreen({
                 cycle: current.cycle,
               });
 
-              // العودة تلقائياً للدورة التالية
+              // العودة تلقائياً للدورة التالية مع خصم الدقيقة التي انقضت بالفعل أثناء انتظار الفريق الثاني
               current.timerPhase = 'MAIN_COUNTDOWN';
-              current.mainSecondsLeft = fullInterval;
+              current.mainSecondsLeft = nextCycleMainSeconds;
               current.team2DelayLeft = 0;
               current.cycle += 1;
             }
@@ -484,9 +488,14 @@ export function LiveMatchScreen({
   const displayedSeconds = isTeam2Delay
     ? match.team2DelayLeft
     : match.mainSecondsLeft;
+  const fullIntervalSeconds = match.settings.intervalMinutes * 60;
+  const expectedMainPhaseSeconds =
+    match.cycle > 1 && fullIntervalSeconds > TEAM2_STAGGER_SECONDS
+      ? fullIntervalSeconds - TEAM2_STAGGER_SECONDS
+      : fullIntervalSeconds;
   const totalPhaseSeconds = isTeam2Delay
     ? TEAM2_STAGGER_SECONDS
-    : match.settings.intervalMinutes * 60;
+    : Math.max(match.mainSecondsLeft, expectedMainPhaseSeconds);
   const progressPercent = Math.min(
     100,
     Math.max(0, (displayedSeconds / Math.max(1, totalPhaseSeconds)) * 100)
