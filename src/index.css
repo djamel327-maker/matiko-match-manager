@@ -1,0 +1,94 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --pitch-bg: #0a1017;
+    --pitch-surface: #121b26;
+    --pitch-elevated: #1a2635;
+    --pitch-border: #253447;
+    --pitch-emerald: #10b981;
+    --pitch-emerald-bright: #22c55e;
+    --pitch-red: #ef4444;
+    --pitch-amber: #f59e0b;
+    --pitch-text: #f8fafc;
+    --pitch-muted: #94a3b8;
+  }
+
+  html {
+    font-family: 'Cairo', 'Tajawal', 'Segoe UI', Tahoma, system-ui, -apple-system, sans-serif;
+    direction: rtl;
+    background-color: var(--pitch-bg);
+    color: var(--pitch-text);
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background:
+      radial-gradient(ellipse 90% 40% at 50% 0%, rgba(16, 185, 129, 0.08), transparent 60%),
+      var(--pitch-bg);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.stadium-card {
+  background: linear-gradient(180deg, rgba(24, 35, 49, 0.96) 0%, rgba(16, 24, 35, 0.98) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.55);
+}
+
+.stadium-card-elevated {
+  background: linear-gradient(180deg, rgba(30, 44, 61, 0.98) 0%, rgba(19, 29, 41, 0.99) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  box-shadow: 0 14px 36px -10px rgba(0, 0, 0, 0.65);
+}
+
+@keyframes modalSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes urgentPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 10px rgba(245, 158, 11, 0);
+  }
+}
+
+.animate-modal-in {
+  animation: modalSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-urgent-ring {
+  animation: urgentPulse 1.6s ease-in-out infinite;
+}
+
+/* Custom slim scrollbar */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.22);
+  border-radius: 9999px;
+}

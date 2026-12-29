@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ماتيكو</string>
+    <string name="title_activity_main">ماتيكو</string>
+    <string name="package_name">com.matiko.matchmanager</string>
+    <string name="custom_url_scheme">com.matiko.matchmanager</string>
+</resources>
