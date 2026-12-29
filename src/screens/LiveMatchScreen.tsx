@@ -34,6 +34,11 @@ import {
   triggerSubstitutionHaptics,
   unlockAudioEngine,
 } from '../utils/audioHaptics';
+import {
+  clearNativeBackgroundAlerts,
+  stopNativeBackgroundTimer,
+  syncNativeBackgroundTimer,
+} from '../utils/backgroundTimer';
 import { generateId } from '../utils/storage';
 import {
   applyBatchSubstitutionToTeam,
@@ -190,6 +195,33 @@ export function LiveMatchScreen({
     }));
   }, [match, onUpdateMatch, triggerTeamSubstitutionAlert]);
 
+  // مزامنة خدمة الخلفية الأصلية في أندرويد (Foreground Service) لتشغيل المؤقت والصفارة والإشعارات عند تصغير التطبيق
+  const syncSignature = `${match.isRunning}-${match.timerPhase}-${match.cycle}-${match.settings.intervalMinutes}-${match.settings.mode}-${match.settings.playersPerSubstitution}-${match.settings.excludeGoalkeeper}-${match.substitutionLog.length}-${soundEnabled}`;
+  const latestMatchForBgRef = useRef(match);
+  useEffect(() => {
+    latestMatchForBgRef.current = match;
+  }, [match]);
+
+  useEffect(() => {
+    const snapshot = latestMatchForBgRef.current;
+    if (snapshot.isRunning) {
+      void syncNativeBackgroundTimer(snapshot, soundEnabled);
+    } else {
+      void stopNativeBackgroundTimer();
+    }
+  }, [syncSignature, soundEnabled]);
+
+  // تنظيف إشعارات الخلفية فور العودة لفتح التطبيق
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void clearNativeBackgroundAlerts();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, []);
+
   // محرك المؤقت الدقيق: يزيد وقت اللعب الفعلي للاعبين داخل الملعب فقط ويطلق تنبيه الفريق الأول عند 00:00 ثم الثاني بعد 60 ثانية
   useEffect(() => {
     if (!match.isRunning) return;
@@ -244,13 +276,15 @@ export function LiveMatchScreen({
 
             if (current.mainSecondsLeft <= 0) {
               const token = `c${current.cycle}-t0-${current.elapsedMatchSeconds}`;
-              if (!current.pendingSubAlerts?.some((a) => a.token === token)) {
-                current.pendingSubAlerts?.push({
-                  token,
-                  teamIndex: 0,
-                  cycle: current.cycle,
-                });
-              }
+              // منع تكدّس التبديلات القديمة لنفس الفريق إذا كان التطبيق مصغراً لعدة دورات
+              current.pendingSubAlerts = (current.pendingSubAlerts ?? []).filter(
+                (a) => a.teamIndex !== 0
+              );
+              current.pendingSubAlerts.push({
+                token,
+                teamIndex: 0,
+                cycle: current.cycle,
+              });
 
               // فاصل التأخير الذكي: 60 ثانية بالضبط قبل تنبيه الفريق الثاني
               current.timerPhase = 'TEAM2_DELAY';
@@ -262,13 +296,14 @@ export function LiveMatchScreen({
 
             if (current.team2DelayLeft <= 0) {
               const token = `c${current.cycle}-t1-${current.elapsedMatchSeconds}`;
-              if (!current.pendingSubAlerts?.some((a) => a.token === token)) {
-                current.pendingSubAlerts?.push({
-                  token,
-                  teamIndex: 1,
-                  cycle: current.cycle,
-                });
-              }
+              current.pendingSubAlerts = (current.pendingSubAlerts ?? []).filter(
+                (a) => a.teamIndex !== 1
+              );
+              current.pendingSubAlerts.push({
+                token,
+                teamIndex: 1,
+                cycle: current.cycle,
+              });
 
               // العودة تلقائياً للدورة التالية
               current.timerPhase = 'MAIN_COUNTDOWN';
@@ -957,6 +992,7 @@ export function LiveMatchScreen({
         destructive
         onConfirm={() => {
           setConfirmEndOpen(false);
+          void stopNativeBackgroundTimer();
           playRefereeWhistle('fulltime', soundEnabled);
           void triggerSubstitutionHaptics();
           onFinishMatch();
